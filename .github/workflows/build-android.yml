@@ -46,8 +46,12 @@ jobs:
         shell: bash
         run: |
           set -e
+          # GitHub Actions enables pipefail by default. Disable it here because
+          # sdkmanager may close stdin after accepting all licences, causing yes
+          # to receive SIGPIPE even though sdkmanager succeeded.
+          set +o pipefail
           yes | sdkmanager --licenses
-          sdkmanager --licenses </dev/null || true
+          set -o pipefail
 
       - name: Install Android SDK packages
         run: |
