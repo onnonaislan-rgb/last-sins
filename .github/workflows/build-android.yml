@@ -104,7 +104,7 @@ jobs:
               block += "\n" + key + "=false\n"
           # These overrides are Gradle-only; remove them for standard APK export.
           for sdk_key in ("gradle_build/min_sdk", "gradle_build/target_sdk"):
-              block = re.sub(rf'^{re.escape(sdk_key)}=.*\\n?', '', block, flags=re.MULTILINE)
+              block = re.sub(rf'^{re.escape(sdk_key)}=.*\n?', '', block, flags=re.MULTILINE)
           p.write_text(s[:start] + block + s[end:])
           print("Standard APK template export selected for preset", n)
           PY
