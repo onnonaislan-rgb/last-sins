@@ -18,57 +18,41 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.3 export templates
-        shell: bash
+      - name: Install required tools
+        run: |
+          apt-get update
+          apt-get install -y curl unzip
+
+      - name: Install Godot export templates
         run: |
           set -e
 
           VERSION="4.3.stable"
           DEST="$HOME/.local/share/godot/export_templates/$VERSION"
-          ARCHIVE="/tmp/godot-templates.tpz"
           TEMP="/tmp/godot-templates"
 
           mkdir -p "$DEST" "$TEMP"
 
           curl -L --fail --retry 3 \
             "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" \
-            -o "$ARCHIVE"
+            -o /tmp/godot-templates.tpz
 
-          unzip -q "$ARCHIVE" -d "$TEMP"
-
+          unzip -q /tmp/godot-templates.tpz -d "$TEMP"
           cp -a "$TEMP/templates/." "$DEST/"
-
-          echo "Installed export templates:"
-          ls -la "$DEST"
 
           test -f "$DEST/android_debug.apk"
 
-      - name: Verify build environment
-        shell: bash
+      - name: Verify environment
         run: |
-          set -e
-
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/lib/android-sdk}"
-
-          if [ -z "${JAVA_HOME:-}" ]; then
-            JAVA_PATH="$(readlink -f "$(command -v java)")"
-            export JAVA_HOME="$(dirname "$(dirname "$JAVA_PATH")")"
-          fi
-
-          export PATH="$JAVA_HOME/bin:$PATH"
-
-          echo "JAVA_HOME=$JAVA_HOME"
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
           java -version
           godot --version
+          echo "Android SDK: $ANDROID_HOME"
 
-          test -d "$ANDROID_HOME"
+      - name: Import project
+        run: |
+          godot --headless --editor --path . --quit
 
-      - name: Import project resources
-        run: godot --headless --editor --path . --quit
-
-      - name: Export Android APK
+      - name: Export APK
         run: |
           mkdir -p build
           godot --headless --path . \
