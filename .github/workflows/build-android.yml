@@ -17,7 +17,6 @@ jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
@@ -29,6 +28,8 @@ jobs:
           test -f project.godot
           test -f export_presets.cfg
           test -f scenes/main.tscn
+          echo "Export presets:"
+          sed -n '1,30p' export_presets.cfg
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -51,14 +52,11 @@ jobs:
           set -o pipefail
 
       - name: Install Android SDK packages
-        run: |
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Download Godot 4.3
         run: |
-          curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 \
-            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip \
-            -o godot.zip
+          curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o godot.zip
           test -s godot.zip
           unzip -q godot.zip -d godot-bin
           GODOT="$(find godot-bin -type f -name 'Godot_v4.3-stable_linux.x86_64' -print -quit)"
@@ -66,13 +64,11 @@ jobs:
           chmod +x "$GODOT"
           echo "GODOT=$PWD/$GODOT" >> "$GITHUB_ENV"
 
-      - name: Download and install Godot export templates
+      - name: Install Godot export templates
         run: |
-          curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 \
-            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz \
-            -o templates.tpz
+          curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -o templates.tpz
           test -s templates.tpz
-          mkdir -p templates
+          mkdir templates
           unzip -q templates.tpz -d templates
           test -d templates/templates
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
@@ -80,45 +76,38 @@ jobs:
           test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip"
 
       - name: Enable Gradle Android export
+        shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
-
-          path = Path("export_presets.cfg")
-          source = path.read_text()
-          preset_match = re.search(r'^\\[preset\\.(\\d+)\\]$', source, re.M)
-          if not preset_match:
-              raise SystemExit("No export preset found")
-          preset_id = preset_match.group(1)
-          if f'name="Android"' not in source[preset_match.start():]:
-              raise SystemExit("Android export preset not found")
-          options_header = f"[preset.{preset_id}.options]"
-          options_start = source.find(options_header)
-          if options_start < 0:
-              raise SystemExit("Android preset options section missing")
-          next_section = re.search(r'^\\[', source[options_start + len(options_header):], re.M)
-          options_end = options_start + len(options_header) + next_section.start() if next_section else len(source)
-          block = source[options_start:options_end]
+          p = Path("export_presets.cfg")
+          s = p.read_text()
+          m = re.search(r'^\[preset\.(\d+)\]', s, re.MULTILINE)
+          if m is None:
+              raise SystemExit("No export preset found. File begins with: " + repr(s[:100]))
+          n = m.group(1)
+          section = f"[preset.{n}.options]"
+          start = s.find(section)
+          if start < 0:
+              raise SystemExit(f"Missing options section: {section}")
+          end_match = re.search(r'^\[', s[start + len(section):], re.MULTILINE)
+          end = start + len(section) + end_match.start() if end_match else len(s)
+          block = s[start:end]
           key = "gradle_build/use_gradle_build"
-          if re.search(rf'^{re.escape(key)}=.*$', block, re.M):
-              block = re.sub(rf'^{re.escape(key)}=.*$', f'{key}=true', block, flags=re.M)
+          if re.search(rf'^{re.escape(key)}=.*$', block, re.MULTILINE):
+              block = re.sub(rf'^{re.escape(key)}=.*$', key + "=true", block, flags=re.MULTILINE)
           else:
-              block += f"\\n{key}=true\\n"
-          path.write_text(source[:options_start] + block + source[options_end:])
-          print("Gradle Android export enabled")
-
+              block += "\n" + key + "=true\n"
+          p.write_text(s[:start] + block + s[end:])
+          print("Gradle Android export enabled in preset", n)
           PY
           grep -n "gradle_build/use_gradle_build" export_presets.cfg
 
       - name: Create debug signing key
         run: |
           mkdir -p "$HOME/.android"
-          keytool -genkeypair -noprompt -v \
-            -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -alias androiddebugkey -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -noprompt -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Configure Godot Android paths
         run: |
@@ -142,7 +131,6 @@ jobs:
         run: |
           "$GODOT" --headless --editor --path "$GITHUB_WORKSPACE" --install-android-build-template
           test -f android/build/build.gradle
-          echo "Project Android build template installed."
 
       - name: Export APK
         run: |
