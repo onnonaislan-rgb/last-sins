@@ -1,0 +1,50 @@
+
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Export Debug APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Godot 4.3 export templates
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          if [ -d "$HOME/.local/share/godot/export_templates/4.3.stable" ] && [ "$(ls -A "$HOME/.local/share/godot/export_templates/4.3.stable")" ]; then
+            echo "Using preinstalled Godot 4.3 export templates."
+          else
+            echo "ERROR: Godot 4.3 export templates not found in container image."
+            exit 1
+          fi
+
+      - name: Verify Android SDK and Java environment
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          java -version
+          godot --version
+
+      - name: Create build directory
+        run: mkdir -p build
+
+      - name: Import project resources
+        run: godot --headless --editor --quit
+
+      - name: Export Godot Android Debug APK
+        run: godot --headless --export-debug "Android" build/last-sins-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-sins-debug-apk
+          path: build/last-sins-debug.apk
+          
