@@ -72,12 +72,13 @@ jobs:
           test -s templates.tpz
           mkdir templates
           unzip -q templates.tpz -d templates
-          test -s templates/templates/android_source.zip
+          test -s templates/templates/android_debug.apk
+          test -s templates/templates/android_release.apk
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
           cp -a templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
-          echo "Godot 4.3 export templates installed."
+          echo "Godot standard Android export templates installed."
 
-      - name: Enable Gradle Android export
+      - name: Ensure standard APK export is selected
         shell: bash
         run: |
           python3 - <<'PY'
@@ -98,11 +99,11 @@ jobs:
           block = s[start:end]
           key = "gradle_build/use_gradle_build"
           if re.search(rf'^{re.escape(key)}=.*$', block, re.MULTILINE):
-              block = re.sub(rf'^{re.escape(key)}=.*$', key + "=true", block, flags=re.MULTILINE)
+              block = re.sub(rf'^{re.escape(key)}=.*$', key + "=false", block, flags=re.MULTILINE)
           else:
-              block += "\n" + key + "=true\n"
+              block += "\n" + key + "=false\n"
           p.write_text(s[:start] + block + s[end:])
-          print("Gradle Android export enabled in preset", n)
+          print("Standard APK template export selected for preset", n)
           PY
           grep -n "gradle_build/use_gradle_build" export_presets.cfg
 
@@ -128,18 +129,6 @@ jobs:
       - name: Import project
         run: |
           timeout 5m "$GODOT" --headless --editor --path "$GITHUB_WORKSPACE" --quit
-
-      - name: Install Android build template without editor prompt
-        shell: bash
-        run: |
-          set -e
-          TEMPLATE_ZIP="$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip"
-          test -s "$TEMPLATE_ZIP"
-          mkdir -p android/build
-          unzip -q -o "$TEMPLATE_ZIP" -d android/build
-          echo "Installed Android build template files:"
-          find android/build -maxdepth 2 -type f | head -40
-          test -f android/build/build.gradle
 
       - name: Export APK
         run: |
