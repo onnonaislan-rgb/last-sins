@@ -1,0 +1,291 @@
+[gd_scene load_steps=23 format=3 uid="uid://lastsinsmain002"]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_cam"]
+[ext_resource type="Script" path="res://scripts/touch_hud.gd" id="3_hud"]
+[ext_resource type="Script" path="res://scripts/keeper.gd" id="4_keeper"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_1"]
+sky_top_color = Color(0.11, 0.14, 0.25, 1)
+sky_horizon_color = Color(0.28, 0.30, 0.42, 1)
+ground_bottom_color = Color(0.08, 0.08, 0.12, 1)
+ground_horizon_color = Color(0.20, 0.22, 0.30, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMat_1")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.6, 0.75, 1)
+ambient_light_energy = 0.65
+tonemap_mode = 2
+
+[sub_resource type="BoxShape3D" id="GroundShape_1"]
+size = Vector3(60, 1, 60)
+
+[sub_resource type="BoxMesh" id="GroundMesh_1"]
+size = Vector3(60, 1, 60)
+
+[sub_resource type="StandardMaterial3D" id="GroundMat_1"]
+albedo_color = Color(0.18, 0.21, 0.28, 1)
+roughness = 0.9
+
+[sub_resource type="BoxShape3D" id="PillarShape_1"]
+size = Vector3(2, 5, 2)
+
+[sub_resource type="BoxMesh" id="PillarMesh_1"]
+size = Vector3(2, 5, 2)
+
+[sub_resource type="StandardMaterial3D" id="PillarMat_1"]
+albedo_color = Color(0.28, 0.31, 0.4, 1)
+roughness = 0.75
+
+[sub_resource type="CapsuleShape3D" id="PlayerShape_1"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="CapsuleMesh" id="PlayerBodyMesh_1"]
+radius = 0.36
+height = 1.7
+
+[sub_resource type="StandardMaterial3D" id="ZhenCoatMat_1"]
+albedo_color = Color(0.11, 0.13, 0.22, 1)
+metallic = 0.2
+roughness = 0.6
+
+[sub_resource type="BoxMesh" id="BladeMesh_1"]
+size = Vector3(0.08, 0.12, 1.35)
+
+[sub_resource type="StandardMaterial3D" id="BladeMat_1"]
+albedo_color = Color(0.75, 0.80, 0.92, 1)
+metallic = 0.85
+roughness = 0.2
+
+[sub_resource type="BoxShape3D" id="AttackHitboxShape_1"]
+size = Vector3(2.2, 1.6, 2.2)
+
+[sub_resource type="BoxShape3D" id="KeeperShape_1"]
+size = Vector3(1.1, 1.5, 1.6)
+
+[sub_resource type="BoxMesh" id="KeeperMesh_1"]
+size = Vector3(1.1, 1.5, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="KeeperMat_1"]
+albedo_color = Color(0.55, 0.22, 0.72, 1)
+metallic = 0.35
+roughness = 0.45
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 12, 0)
+light_color = Color(0.95, 0.93, 1, 1)
+light_energy = 1.3
+shadow_enabled = true
+
+[node name="Ground" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("GroundShape_1")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("GroundMesh_1")
+surface_material_override/0 = SubResource("GroundMat_1")
+
+[node name="PillarNorth" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -14)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PillarNorth"]
+shape = SubResource("PillarShape_1")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PillarNorth"]
+mesh = SubResource("PillarMesh_1")
+surface_material_override/0 = SubResource("PillarMat_1")
+
+[node name="PillarEast" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 2.5, -6)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PillarEast"]
+shape = SubResource("PillarShape_1")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PillarEast"]
+mesh = SubResource("PillarMesh_1")
+surface_material_override/0 = SubResource("PillarMat_1")
+
+[node name="PillarWest" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 2.5, -6)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PillarWest"]
+shape = SubResource("PillarShape_1")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PillarWest"]
+mesh = SubResource("PillarMesh_1")
+surface_material_override/0 = SubResource("PillarMat_1")
+
+[node name="Zhen" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 2)
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Zhen"]
+shape = SubResource("PlayerShape_1")
+
+[node name="ModelRoot" type="Node3D" parent="Zhen"]
+
+[node name="BodyPlaceholder" type="MeshInstance3D" parent="Zhen/ModelRoot"]
+mesh = SubResource("PlayerBodyMesh_1")
+surface_material_override/0 = SubResource("ZhenCoatMat_1")
+
+[node name="BladePivot" type="Node3D" parent="Zhen/ModelRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 0.1, -0.15)
+
+[node name="BladeMesh" type="MeshInstance3D" parent="Zhen/ModelRoot/BladePivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.65)
+mesh = SubResource("BladeMesh_1")
+surface_material_override/0 = SubResource("BladeMat_1")
+
+[node name="AttackHitbox" type="Area3D" parent="Zhen/ModelRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -1.25)
+monitoring = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Zhen/ModelRoot/AttackHitbox"]
+shape = SubResource("AttackHitboxShape_1")
+
+[node name="KeeperEnemy" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, -4)
+script = ExtResource("4_keeper")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="KeeperEnemy"]
+shape = SubResource("KeeperShape_1")
+
+[node name="BodyMesh" type="MeshInstance3D" parent="KeeperEnemy"]
+mesh = SubResource("KeeperMesh_1")
+surface_material_override/0 = SubResource("KeeperMat_1")
+
+[node name="CameraRig" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 2)
+script = ExtResource("2_cam")
+target_path = NodePath("../Zhen")
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
+spring_length = 6.5
+margin = 0.3
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
+current = true
+fov = 65.0
+
+[node name="TouchHUD" type="CanvasLayer" parent="."]
+script = ExtResource("3_hud")
+player_path = NodePath("../Zhen")
+keeper_path = NodePath("../KeeperEnemy")
+
+[node name="TopBar" type="Control" parent="TouchHUD"]
+layout_mode = 3
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 90.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="FpsLabel" type="Label" parent="TouchHUD/TopBar"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 12.0
+offset_right = 280.0
+offset_bottom = 40.0
+text = "Last Sins | FPS: --"
+
+[node name="KeeperHealthBox" type="Control" parent="TouchHUD/TopBar"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -180.0
+offset_top = 10.0
+offset_right = 180.0
+offset_bottom = 72.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="KeeperNameLabel" type="Label" parent="TouchHUD/TopBar/KeeperHealthBox"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 360.0
+offset_bottom = 24.0
+text = "Volt Fox (Placeholder)"
+horizontal_alignment = 1
+
+[node name="KeeperHPBar" type="ProgressBar" parent="TouchHUD/TopBar/KeeperHealthBox"]
+layout_mode = 0
+offset_left = 0.0
+offset_top = 28.0
+offset_right = 360.0
+offset_bottom = 52.0
+max_value = 100.0
+value = 100.0
+show_percentage = true
+
+[node name="JoystickBase" type="ColorRect" parent="TouchHUD"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = -198.0
+offset_right = 188.0
+offset_bottom = -58.0
+grow_vertical = 0
+color = Color(1, 1, 1, 0.16)
+
+[node name="Knob" type="ColorRect" parent="TouchHUD/JoystickBase"]
+layout_mode = 0
+offset_left = 42.0
+offset_top = 42.0
+offset_right = 98.0
+offset_bottom = 98.0
+color = Color(0.78, 0.84, 0.96, 0.65)
+
+[node name="ActionButtons" type="Control" parent="TouchHUD"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -220.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="AttackBtn" type="Button" parent="TouchHUD/ActionButtons"]
+layout_mode = 0
+offset_left = 140.0
+offset_top = 96.0
+offset_right = 236.0
+offset_bottom = 182.0
+text = "ATK"
+
+[node name="DodgeBtn" type="Button" parent="TouchHUD/ActionButtons"]
+layout_mode = 0
+offset_left = 30.0
+offset_top = 112.0
+offset_right = 118.0
+offset_bottom = 182.0
+text = "DODGE"
+
+[node name="JumpBtn" type="Button" parent="TouchHUD/ActionButtons"]
+layout_mode = 0
+offset_left = 148.0
+offset_top = 14.0
+offset_right = 236.0
+offset_bottom = 82.0
+text = "JUMP"
