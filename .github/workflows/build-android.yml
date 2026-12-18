@@ -17,6 +17,7 @@ jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
@@ -28,8 +29,8 @@ jobs:
           test -f project.godot
           test -f export_presets.cfg
           test -f scenes/main.tscn
-          echo "Export presets:"
-          sed -n '1,30p' export_presets.cfg
+          echo "Android export preset:"
+          grep -nE '^\[preset\.|^name=|^platform=' export_presets.cfg
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -52,7 +53,8 @@ jobs:
           set -o pipefail
 
       - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Download Godot 4.3
         run: |
@@ -64,16 +66,16 @@ jobs:
           chmod +x "$GODOT"
           echo "GODOT=$PWD/$GODOT" >> "$GITHUB_ENV"
 
-      - name: Install Godot export templates
+      - name: Download and install Godot export templates
         run: |
           curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -o templates.tpz
           test -s templates.tpz
           mkdir templates
           unzip -q templates.tpz -d templates
-          test -d templates/templates
+          test -s templates/templates/android_source.zip
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
           cp -a templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
-          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip"
+          echo "Godot 4.3 export templates installed."
 
       - name: Enable Gradle Android export
         shell: bash
@@ -85,7 +87,7 @@ jobs:
           s = p.read_text()
           m = re.search(r'^\[preset\.(\d+)\]', s, re.MULTILINE)
           if m is None:
-              raise SystemExit("No export preset found. File begins with: " + repr(s[:100]))
+              raise SystemExit("No export preset found.")
           n = m.group(1)
           section = f"[preset.{n}.options]"
           start = s.find(section)
@@ -125,18 +127,26 @@ jobs:
 
       - name: Import project
         run: |
-          "$GODOT" --headless --editor --path "$GITHUB_WORKSPACE" --quit
+          timeout 5m "$GODOT" --headless --editor --path "$GITHUB_WORKSPACE" --quit
 
-      - name: Install project Android build template
+      - name: Install Android build template without editor prompt
+        shell: bash
         run: |
-          "$GODOT" --headless --editor --path "$GITHUB_WORKSPACE" --install-android-build-template
+          set -e
+          TEMPLATE_ZIP="$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip"
+          test -s "$TEMPLATE_ZIP"
+          mkdir -p android/build
+          unzip -q -o "$TEMPLATE_ZIP" -d android/build
+          echo "Installed Android build template files:"
+          find android/build -maxdepth 2 -type f | head -40
           test -f android/build/build.gradle
 
       - name: Export APK
         run: |
           mkdir -p build
-          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --export-debug "Android" build/Last_Sins_Stage1.apk
+          timeout 15m "$GODOT" --headless --path "$GITHUB_WORKSPACE" --export-debug "Android" build/Last_Sins_Stage1.apk
           test -s build/Last_Sins_Stage1.apk
+          ls -lh build/Last_Sins_Stage1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
