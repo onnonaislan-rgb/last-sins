@@ -1,4 +1,3 @@
-
 name: Extract Last Sins Project
 
 on:
@@ -13,65 +12,40 @@ permissions:
 jobs:
   extract:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.REPO_PAT }}
 
-      - name: Check ZIP
+      - name: Verify ZIP
         run: |
           ZIP="Last_Sins_Stage1_Godot4_Android_v4.zip"
-
-          if [ ! -f "$ZIP" ]; then
-            echo "ERROR: $ZIP not found in repository root."
-            exit 1
-          fi
+          test -f "$ZIP" || { echo "ZIP not found in repository root"; exit 1; }
 
       - name: Extract project
         run: |
           mkdir -p extracted_temp
-
-          unzip -q \
-            Last_Sins_Stage1_Godot4_Android_v4.zip \
-            -d extracted_temp
-
-          PROJECT_FILE=$(find extracted_temp \
-            -name project.godot \
-            -type f -print -quit)
-
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: project.godot not found inside ZIP."
-            exit 1
-          fi
-
+          unzip -q Last_Sins_Stage1_Godot4_Android_v4.zip -d extracted_temp
+          PROJECT_FILE=$(find extracted_temp -type f -name project.godot -print -quit)
+          test -n "$PROJECT_FILE" || { echo "project.godot not found inside ZIP"; exit 1; }
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
-
           echo "Found project at: $PROJECT_DIR"
-
           cp -a "$PROJECT_DIR"/. .
-
           rm -rf extracted_temp
 
       - name: Verify extracted project
         run: |
           test -f project.godot
           test -f export_presets.cfg
-
-          echo "Project extracted successfully."
+          echo "Godot project extracted successfully."
           ls -la
 
-      - name: Commit extracted files
+      - name: Commit extracted project
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add -A
-
-          if git diff --cached --quiet; then
-            echo "No changes to commit."
-          else
-            git commit -m "Extract Last Sins Godot Android project"
-            git push
-          fi
-          
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md project.godot export_presets.cfg icon.svg scenes scripts
+          git diff --cached --quiet && { echo "No project changes to commit."; exit 0; }
+          git commit -m "Extract Last Sins Godot Android project"
+          git push
