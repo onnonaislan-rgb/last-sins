@@ -46,9 +46,6 @@ jobs:
         shell: bash
         run: |
           set -e
-          # GitHub Actions enables pipefail by default. Disable it here because
-          # sdkmanager may close stdin after accepting all licences, causing yes
-          # to receive SIGPIPE even though sdkmanager succeeded.
           set +o pipefail
           yes | sdkmanager --licenses
           set -o pipefail
@@ -77,8 +74,12 @@ jobs:
           test -s templates.tpz
           mkdir templates
           unzip -q templates.tpz -d templates
+          test -d templates/templates
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
           cp -a templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          test -s "$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip"
+          echo "Godot 4.3 export templates installed:"
+          ls -lh "$HOME/.local/share/godot/export_templates/4.3.stable/" | head -20
 
       - name: Enable Gradle Android export
         run: |
@@ -88,14 +89,14 @@ jobs:
 
           p = Path("export_presets.cfg")
           s = p.read_text()
-          match = re.search(r'^\[preset\.(\d+)\]\s*$', s, re.M)
+          match = re.search(r'^\\[preset\\.(\\d+)\\]\\s*$', s, re.M)
           if not match:
               raise SystemExit("No export preset found")
           preset_id = match.group(1)
           block_start = s.find(f"[preset.{preset_id}.options]")
           if block_start < 0:
               raise SystemExit("Android preset options section missing")
-          block_end_match = re.search(r'^\[', s[block_start + 1:], re.M)
+          block_end_match = re.search(r'^\\[', s[block_start + 1:], re.M)
           block_end = block_start + 1 + block_end_match.start() if block_end_match else len(s)
           block = s[block_start:block_end]
           if 'name="Android"' not in s[:block_start]:
@@ -104,7 +105,7 @@ jobs:
           if re.search(rf'^{re.escape(key)}=.*$', block, re.M):
               block = re.sub(rf'^{re.escape(key)}=.*$', f'{key}=true', block, flags=re.M)
           else:
-              block += f"\n{key}=true\n"
+              block += f"\\n{key}=true\\n"
           s = s[:block_start] + block + s[block_end:]
           p.write_text(s)
           print("Gradle export enabled")
@@ -137,6 +138,12 @@ jobs:
       - name: Import project
         run: |
           "$GODOT" --headless --editor --path "$GITHUB_WORKSPACE" --quit
+
+      - name: Install project Android build template
+        run: |
+          "$GODOT" --headless --editor --path "$GITHUB_WORKSPACE" --install-android-build-template
+          test -f android/build/build.gradle
+          echo "Project Android build template installed."
 
       - name: Export APK
         run: |
