@@ -9,6 +9,7 @@ on:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+
     container:
       image: barichello/godot-ci:4.3
 
@@ -19,51 +20,32 @@ jobs:
       - name: Install tools
         run: |
           apt-get update
-          apt-get install -y curl unzip findutils
+          apt-get install -y curl unzip findutils openssl
 
-      - name: Find and extract ZIP
+      - name: Extract project ZIP
         shell: bash
         run: |
           set -e
-
           ZIP=$(find . -maxdepth 3 -type f \
             -iname "Last_Sins_Stage1_Godot4_Android*.zip" \
             -print -quit)
 
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: Last Sins ZIP not found."
-            find . -maxdepth 3 -type f
-            exit 1
-          fi
-
-          echo "Found ZIP: $ZIP"
-
+          test -n "$ZIP"
           mkdir -p extracted
           unzip -oq "$ZIP" -d extracted
 
           PROJECT_FILE=$(find extracted \
             -name project.godot -print -quit)
 
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: project.godot missing from ZIP."
-            find extracted -maxdepth 4 -type f
-            exit 1
-          fi
-
+          test -n "$PROJECT_FILE"
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
-
-          if [ ! -f "$PROJECT_DIR/export_presets.cfg" ]; then
-            echo "ERROR: export_presets.cfg missing."
-            exit 1
-          fi
+          test -f "$PROJECT_DIR/export_presets.cfg"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project found: $PROJECT_DIR"
 
-      - name: Install Godot export templates
+      - name: Install export templates
         run: |
           set -e
-
           DEST="$HOME/.local/share/godot/export_templates/4.3.stable"
           mkdir -p "$DEST" /tmp/templates
 
@@ -73,14 +55,38 @@ jobs:
 
           unzip -q /tmp/templates.tpz -d /tmp/templates
           cp -a /tmp/templates/templates/. "$DEST/"
-
           test -f "$DEST/android_debug.apk"
 
-      - name: Verify environment
+      - name: Configure Android signing and Java
         run: |
-          godot --version
+          set -e
+
+          KEYSTORE="$HOME/debug.keystore"
+
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+          mkdir -p "$HOME/.config/godot"
+
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
+          export/android/debug_keystore = "$KEYSTORE"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
           java -version
-          echo "Android SDK: $ANDROID_HOME"
+          keytool -list -keystore "$KEYSTORE" -storepass android
 
       - name: Import project
         run: |
@@ -91,13 +97,14 @@ jobs:
       - name: Export Android APK
         run: |
           mkdir -p build
-
           godot --headless --path "$PROJECT_DIR" \
             --export-debug "Android" \
             build/last-sins-debug.apk
 
       - name: Verify APK
-        run: test -s build/last-sins-debug.apk
+        run: |
+          test -s build/last-sins-debug.apk
+          ls -lh build/last-sins-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
