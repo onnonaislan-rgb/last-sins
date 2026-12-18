@@ -59,7 +59,10 @@ jobs:
 
       - name: Download Godot 4.3
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O godot.zip
+          curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 \
+            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip \
+            -o godot.zip
+          test -s godot.zip
           unzip -q godot.zip -d godot-bin
           GODOT="$(find godot-bin -type f -name 'Godot_v4.3-stable_linux.x86_64' -print -quit)"
           test -n "$GODOT"
@@ -68,7 +71,10 @@ jobs:
 
       - name: Install Godot export templates
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O templates.tpz
+          curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 30 \
+            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz \
+            -o templates.tpz
+          test -s templates.tpz
           mkdir templates
           unzip -q templates.tpz -d templates
           mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
