@@ -3,46 +3,81 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
   build-android:
     name: Export Debug APK
     runs-on: ubuntu-latest
+
     container:
       image: barichello/godot-ci:4.3
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Godot 4.3 export templates
+      - name: Install Godot 4.3 export templates
+        shell: bash
         run: |
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
-          if [ -d "$HOME/.local/share/godot/export_templates/4.3.stable" ] && [ "$(ls -A "$HOME/.local/share/godot/export_templates/4.3.stable")" ]; then
-            echo "Using preinstalled Godot 4.3 export templates."
-          else
-            echo "ERROR: Godot 4.3 export templates not found in container image."
-            exit 1
+          set -e
+
+          VERSION="4.3.stable"
+          DEST="$HOME/.local/share/godot/export_templates/$VERSION"
+          ARCHIVE="/tmp/godot-templates.tpz"
+          TEMP="/tmp/godot-templates"
+
+          mkdir -p "$DEST" "$TEMP"
+
+          curl -L --fail --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" \
+            -o "$ARCHIVE"
+
+          unzip -q "$ARCHIVE" -d "$TEMP"
+
+          cp -a "$TEMP/templates/." "$DEST/"
+
+          echo "Installed export templates:"
+          ls -la "$DEST"
+
+          test -f "$DEST/android_debug.apk"
+
+      - name: Verify build environment
+        shell: bash
+        run: |
+          set -e
+
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/lib/android-sdk}"
+
+          if [ -z "${JAVA_HOME:-}" ]; then
+            JAVA_PATH="$(readlink -f "$(command -v java)")"
+            export JAVA_HOME="$(dirname "$(dirname "$JAVA_PATH")")"
           fi
 
-      - name: Verify Android SDK and Java environment
-        run: |
+          export PATH="$JAVA_HOME/bin:$PATH"
+
           echo "JAVA_HOME=$JAVA_HOME"
           echo "ANDROID_HOME=$ANDROID_HOME"
+
           java -version
           godot --version
 
-      - name: Create build directory
-        run: mkdir -p build
+          test -d "$ANDROID_HOME"
 
       - name: Import project resources
-        run: godot --headless --editor --quit
+        run: godot --headless --editor --path . --quit
 
-      - name: Export Godot Android Debug APK
-        run: godot --headless --export-debug "Android" build/last-sins-debug.apk
+      - name: Export Android APK
+        run: |
+          mkdir -p build
+          godot --headless --path . \
+            --export-debug "Android" build/last-sins-debug.apk
 
-      - name: Upload APK artifact
+      - name: Verify APK
+        run: test -s build/last-sins-debug.apk
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: last-sins-debug-apk
