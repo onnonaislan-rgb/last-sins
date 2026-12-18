@@ -23,43 +23,77 @@ jobs:
           apt-get update
           apt-get install -y curl unzip
 
+      - name: Locate Godot project
+        shell: bash
+        run: |
+          set -e
+
+          PROJECT_FILE=$(find . -name project.godot \
+            -not -path './.git/*' -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: project.godot not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          if [ ! -f "$PROJECT_DIR/export_presets.cfg" ]; then
+            echo "ERROR: export_presets.cfg missing beside project.godot"
+            find . -name export_presets.cfg
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT_DIR"
+
       - name: Install Godot export templates
         run: |
           set -e
 
-          VERSION="4.3.stable"
-          DEST="$HOME/.local/share/godot/export_templates/$VERSION"
-          TEMP="/tmp/godot-templates"
-
-          mkdir -p "$DEST" "$TEMP"
+          DEST="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$DEST" /tmp/godot-templates
 
           curl -L --fail --retry 3 \
             "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" \
             -o /tmp/godot-templates.tpz
 
-          unzip -q /tmp/godot-templates.tpz -d "$TEMP"
-          cp -a "$TEMP/templates/." "$DEST/"
+          unzip -q /tmp/godot-templates.tpz \
+            -d /tmp/godot-templates
+
+          cp -a /tmp/godot-templates/templates/. "$DEST/"
 
           test -f "$DEST/android_debug.apk"
 
+      - name: Prepare writable directories
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          mkdir -p "$PROJECT_DIR/.godot"
+          chmod -R u+rwX "$PROJECT_DIR"
+
       - name: Verify environment
         run: |
-          java -version
           godot --version
+          java -version
           echo "Android SDK: $ANDROID_HOME"
 
       - name: Import project
         run: |
-          godot --headless --editor --path . --quit
+          godot --headless --editor \
+            --path "$PROJECT_DIR" --quit
 
-      - name: Export APK
+      - name: Export Android APK
         run: |
-          mkdir -p build
-          godot --headless --path . \
-            --export-debug "Android" build/last-sins-debug.apk
+          mkdir -p "$GITHUB_WORKSPACE/build"
+
+          godot --headless --path "$PROJECT_DIR" \
+            --export-debug "Android" \
+            "$GITHUB_WORKSPACE/build/last-sins-debug.apk"
 
       - name: Verify APK
-        run: test -s build/last-sins-debug.apk
+        run: |
+          test -s "$GITHUB_WORKSPACE/build/last-sins-debug.apk"
+          ls -lh "$GITHUB_WORKSPACE/build/last-sins-debug.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
