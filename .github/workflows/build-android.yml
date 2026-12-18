@@ -1,0 +1,133 @@
+name: Build Last Sins Android APK
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - Extract Last Sins Project
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Verify Godot project
+        run: |
+          test -f project.godot
+          test -f export_presets.cfg
+          test -f scenes/main.tscn
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Download Godot 4.3
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O godot.zip
+          unzip -q godot.zip -d godot-bin
+          GODOT="$(find godot-bin -type f -name 'Godot_v4.3-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT"
+          chmod +x "$GODOT"
+          echo "GODOT=$PWD/$GODOT" >> "$GITHUB_ENV"
+
+      - name: Install Godot export templates
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O templates.tpz
+          mkdir templates
+          unzip -q templates.tpz -d templates
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          cp -a templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
+
+      - name: Enable Gradle Android export
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("export_presets.cfg")
+          s = p.read_text()
+          match = re.search(r'^\[preset\.(\d+)\]\s*$', s, re.M)
+          if not match:
+              raise SystemExit("No export preset found")
+          preset_id = match.group(1)
+          block_start = s.find(f"[preset.{preset_id}.options]")
+          if block_start < 0:
+              raise SystemExit("Android preset options section missing")
+          block_end_match = re.search(r'^\[', s[block_start + 1:], re.M)
+          block_end = block_start + 1 + block_end_match.start() if block_end_match else len(s)
+          block = s[block_start:block_end]
+          if 'name="Android"' not in s[:block_start]:
+              raise SystemExit("First export preset is not Android")
+          key = "gradle_build/use_gradle_build"
+          if re.search(rf'^{re.escape(key)}=.*$', block, re.M):
+              block = re.sub(rf'^{re.escape(key)}=.*$', f'{key}=true', block, flags=re.M)
+          else:
+              block += f"\n{key}=true\n"
+          s = s[:block_start] + block + s[block_end:]
+          p.write_text(s)
+          print("Gradle export enabled")
+          PY
+          grep -n "gradle_build/use_gradle_build" export_presets.cfg
+
+      - name: Create debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -noprompt -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Configure Godot Android paths
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Import project
+        run: |
+          "$GODOT" --headless --editor --path "$GITHUB_WORKSPACE" --quit
+
+      - name: Export APK
+        run: |
+          mkdir -p build
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --export-debug "Android" build/Last_Sins_Stage1.apk
+          test -s build/Last_Sins_Stage1.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Last-Sins-Android-APK
+          path: build/Last_Sins_Stage1.apk
+          if-no-files-found: error
