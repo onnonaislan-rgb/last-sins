@@ -1,16 +1,14 @@
 
-name: Build Android APK
+name: Last Sins Android Build
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, master]
-  workflow_dispatch:
 
 jobs:
   build-android:
-    name: Export Debug APK
     runs-on: ubuntu-latest
-
     container:
       image: barichello/godot-ci:4.3
 
@@ -18,58 +16,65 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install required tools
+      - name: Install tools
         run: |
           apt-get update
-          apt-get install -y curl unzip
+          apt-get install -y curl unzip findutils
 
-      - name: Locate Godot project
+      - name: Find and extract ZIP
         shell: bash
         run: |
           set -e
 
-          PROJECT_FILE=$(find . -name project.godot \
-            -not -path './.git/*' -print -quit)
+          ZIP=$(find . -maxdepth 3 -type f \
+            -iname "Last_Sins_Stage1_Godot4_Android*.zip" \
+            -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: Last Sins ZIP not found."
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          echo "Found ZIP: $ZIP"
+
+          mkdir -p extracted
+          unzip -oq "$ZIP" -d extracted
+
+          PROJECT_FILE=$(find extracted \
+            -name project.godot -print -quit)
 
           if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: project.godot not found"
+            echo "ERROR: project.godot missing from ZIP."
+            find extracted -maxdepth 4 -type f
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
 
           if [ ! -f "$PROJECT_DIR/export_presets.cfg" ]; then
-            echo "ERROR: export_presets.cfg missing beside project.godot"
-            find . -name export_presets.cfg
+            echo "ERROR: export_presets.cfg missing."
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
+          echo "Project found: $PROJECT_DIR"
 
       - name: Install Godot export templates
         run: |
           set -e
 
           DEST="$HOME/.local/share/godot/export_templates/4.3.stable"
-          mkdir -p "$DEST" /tmp/godot-templates
+          mkdir -p "$DEST" /tmp/templates
 
           curl -L --fail --retry 3 \
             "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" \
-            -o /tmp/godot-templates.tpz
+            -o /tmp/templates.tpz
 
-          unzip -q /tmp/godot-templates.tpz \
-            -d /tmp/godot-templates
-
-          cp -a /tmp/godot-templates/templates/. "$DEST/"
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          cp -a /tmp/templates/templates/. "$DEST/"
 
           test -f "$DEST/android_debug.apk"
-
-      - name: Prepare writable directories
-        run: |
-          mkdir -p "$HOME/.config/godot"
-          mkdir -p "$PROJECT_DIR/.godot"
-          chmod -R u+rwX "$PROJECT_DIR"
 
       - name: Verify environment
         run: |
@@ -79,21 +84,20 @@ jobs:
 
       - name: Import project
         run: |
+          chmod -R u+rwX "$PROJECT_DIR"
           godot --headless --editor \
             --path "$PROJECT_DIR" --quit
 
       - name: Export Android APK
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/build"
+          mkdir -p build
 
           godot --headless --path "$PROJECT_DIR" \
             --export-debug "Android" \
-            "$GITHUB_WORKSPACE/build/last-sins-debug.apk"
+            build/last-sins-debug.apk
 
       - name: Verify APK
-        run: |
-          test -s "$GITHUB_WORKSPACE/build/last-sins-debug.apk"
-          ls -lh "$GITHUB_WORKSPACE/build/last-sins-debug.apk"
+        run: test -s build/last-sins-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
